@@ -15,7 +15,8 @@ import oneDark from "react-syntax-highlighter/dist/esm/styles/prism/one-dark";
 import { Button } from "@/components/ui/button";
 import { Tab } from "@/components/ui/Tab";
 import { cn } from "@/lib/utils";
-import type { Product } from "@/types/product.types";
+import axiosInstance from "@/lib/axios/instance";
+import type { Product, ProductCodePreviewItem } from "@/types/product.types";
 import { isAuthenticatedSelector } from "@/store/selectors/authSelector";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -68,27 +69,41 @@ interface CodePreviewSectionProps {
 export function CodePreviewSection({ product }: CodePreviewSectionProps) {
   const isAuthenticated = useRecoilValue(isAuthenticatedSelector);
   const { openAuthModal } = useAuth();
-  const tabs = (product.code_preview ?? []).filter(
-    (item) => item.code.trim().length > 0,
-  );
-
-  const [activeKey, setActiveKey] = useState(tabs[0]?.id);
+  // 코드 원문은 공개 응답에 없고(검색엔진 노출 방지), 로그인 사용자만 전용 라우트로 받는다.
+  const [tabs, setTabs] = useState<ProductCodePreviewItem[]>([]);
+  const [activeKey, setActiveKey] = useState<string | undefined>();
   const [copied, setCopied] = useState(false);
 
   // 인터셉팅 라우트 모달처럼 컴포넌트가 리마운트되지 않은 채 product만 바뀌는
-  // 경로에서, 이전 상품의 활성 탭이 그대로 남는 상태 불일치를 막는다.
+  // 경로에서, 이전 상품의 코드·활성 탭이 그대로 남는 상태 불일치를 막는다.
   useEffect(() => {
-    setActiveKey(tabs[0]?.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [product.id]);
+    setTabs([]);
+    setActiveKey(undefined);
+    if (!isAuthenticated) return;
+
+    let cancelled = false;
+    axiosInstance
+      .get<{ data: ProductCodePreviewItem[] }>(
+        `/products/${encodeURIComponent(product.slug)}/code-preview`,
+      )
+      .then((res) => {
+        if (cancelled) return;
+        setTabs(res.data.data);
+        setActiveKey(res.data.data[0]?.id);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("코드 미리보기를 불러오지 못했습니다.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [product.slug, isAuthenticated]);
 
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
-
-  if (tabs.length === 0) return null;
 
   const activeTab = tabs.find((tab) => tab.id === activeKey) ?? tabs[0];
 
@@ -97,6 +112,7 @@ export function CodePreviewSection({ product }: CodePreviewSectionProps) {
       openAuthModal("login", `/detail/${product.slug}`);
       return;
     }
+    if (!activeTab) return;
     try {
       await navigator.clipboard.writeText(activeTab.code);
       setCopied(true);
@@ -114,10 +130,10 @@ export function CodePreviewSection({ product }: CodePreviewSectionProps) {
           {tabs.map((tab) => (
             <Tab
               key={tab.id}
-              active={tab.id === activeTab.id}
+              active={tab.id === activeTab?.id}
               onClick={() => setActiveKey(tab.id)}
               className={cn(
-                tab.id === activeTab.id
+                tab.id === activeTab?.id
                   ? "border-gf-orange text-gf-orange"
                   : "border-transparent text-white/60 hover:text-white",
               )}
@@ -128,22 +144,23 @@ export function CodePreviewSection({ product }: CodePreviewSectionProps) {
         </div>
 
         <div className="relative">
-          <SyntaxHighlighter
-            language={getLanguageFromLabel(activeTab.label)}
-            style={codeTheme} // react-syntax-highlighter 테마 객체(Prism 토큰별 컬러 매핑) — style= 예외 허용
-            className={cn(
-              "m-0 max-h-80 rounded-none text-[13px]",
-              !isAuthenticated && "select-none blur-md",
-            )}
-            codeTagProps={{ className: "font-mono" }}
-          >
-            {activeTab.code}
-          </SyntaxHighlighter>
+          {isAuthenticated && activeTab ? (
+            <SyntaxHighlighter
+              language={getLanguageFromLabel(activeTab.label)}
+              style={codeTheme} // react-syntax-highlighter 테마 객체(Prism 토큰별 컬러 매핑) — style= 예외 허용
+              className="m-0 max-h-80 rounded-none text-[13px]"
+              codeTagProps={{ className: "font-mono" }}
+            >
+              {activeTab.code}
+            </SyntaxHighlighter>
+          ) : (
+            // 비회원·로딩 중에는 코드 없이 같은 높이의 빈 영역만 둔다(원문이 DOM에 없어야 한다).
+            <div className="h-48 bg-[#282c34]" />
+          )}
 
-          {/* 비회원 블라인드 오버레이 — blur만으로는 텍스트가 일부 비쳐 보일 수 있어
-              반투명 배경을 함께 덮어 코드 내용이 실제로 보이지 않도록 한다. */}
+          {/* 비회원 잠금 안내 — 코드 원문은 애초에 내려오지 않는다. */}
           {!isAuthenticated && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#282c34]/70 px-6 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
               <div className="flex size-11 items-center justify-center rounded-full bg-white/10">
                 <Lock className="size-5 text-white" />
               </div>

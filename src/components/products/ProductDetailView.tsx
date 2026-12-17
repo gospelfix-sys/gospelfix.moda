@@ -49,9 +49,7 @@ export async function ProductDetailView({
   const hasContentHtml = !isContentHtmlEmpty(sanitizedContentHtml);
   // 이미지 묶음(image-gallery)은 슬라이더로, 나머지는 기존처럼 ProseHtml로 렌더링한다.
   const contentSegments = splitContentSegments(sanitizedContentHtml);
-  const hasCodePreview = (product.code_preview ?? []).some(
-    (item) => item.code.trim().length > 0,
-  );
+  const hasCodePreview = product.has_code_preview === true;
 
   return (
     <PurchaseOptionProvider product={product}>

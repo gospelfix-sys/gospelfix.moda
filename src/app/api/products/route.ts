@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { cmsApiFetch } from "@/lib/cmsApi/client";
+import { stripCodePreview } from "@/lib/cmsApi/stripCodePreview";
 import type { Product } from "@/types/product.types";
 import type { CmsListResponse } from "@/lib/cmsApi/types";
 
@@ -53,5 +54,5 @@ export async function GET(request: NextRequest) {
   const result =
     category && category !== "all" ? sliced.filter((p) => p.category === category) : sliced;
 
-  return NextResponse.json(result);
+  return NextResponse.json(result.map(stripCodePreview));
 }

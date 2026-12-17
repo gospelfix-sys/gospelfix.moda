@@ -100,8 +100,10 @@ export interface Product extends ArtDetailsStored {
   has_ai_starter_kit?: boolean;
   // 판매자가 쿠폰 적용을 허용한 상품만 true. 없거나 false면 구매 화면에 쿠폰 체크박스를 숨긴다.
   allow_coupon?: boolean;
-  // "코드 미리보기" 섹션 탭 배열. 비어있으면 섹션 자체를 숨긴다.
+  // "코드 미리보기" 섹션 탭 배열. 공개 응답(BFF)에서는 항상 비워 내려가고(검색엔진 노출 방지),
+  // 원문은 로그인 전용 라우트로만 받는다. 존재 여부는 has_code_preview로 판단한다.
   code_preview?: ProductCodePreviewItem[] | null;
+  has_code_preview?: boolean;
   // 상세페이지 정보 칩. 없거나 비어 있으면(이전 등록분·cms.api 배포 전) 기본 칩으로 대체해 보여준다.
   info_chips?: ProductInfoChip[] | null;
   // 저작권 및 라이선스 구분값(LICENSE_OPTIONS의 value). cms.api가 아직 값을 내려주지
